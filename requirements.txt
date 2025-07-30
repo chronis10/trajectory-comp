@@ -1,4 +1,4 @@
 torch
 numpy
 matplotlib
-sklearn
+scikit-learn
