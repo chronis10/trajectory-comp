@@ -1,51 +1,168 @@
-import requests
+"""
+AIS Vessel Type Codes — Reference:
+  ITU-R M.1371-5 (2014), Annex 8, Table 52 "Type of ship and cargo type"
+  https://www.itu.int/rec/R-REC-M.1371/en
+
+  Cross-checked against:
+  NOAA MarineCadastre AIS data dictionary:
+  https://coast.noaa.gov/data/marinecadastre/ais/AIS_Tech_Specs.pdf
+
+Key corrections vs previous version:
+  - Cargo:     added 75-79 (reserved + "no additional info" = 79)
+  - Tanker:    added 86-88 (reserved), 89 already present
+  - Passenger: added 65-68 (reserved), 69 already present
+  - Tug:       changed from 31/32 → 52
+                 31 = "vessel towing"  (operational status, not vessel type)
+                 32 = "towing, length>200m or breadth>25m" (same)
+                 52 = "tug" (actual vessel type)
+  - 9-class:   completely re-labelled
+                 old "law"(50) "special"(51,52) "military"(55) were all wrong
+                 correct: military=35, pilot=50, SAR=51, law_enforcement=55
+"""
+
 import pandas as pd
-import zipfile
-import io
+import numpy as np
+import torch
+from torch.utils.data import Dataset
 
-MONTH_MAP = {'jan': '01', 'feb': '02', 'mar': '03', 'apr': '04', 'may': '05', 'jun': '06',
-             'jul': '07', 'aug': '08', 'sep': '09', 'oct': '10', 'nov': '11', 'dec': '12'}
 
-def download_sample_ais(output_path="sample_ais.csv", num_vessels=50, points_per_vessel=500, num_days=7, month='jan'):
-    print(f"Downloading {num_vessels} vessels, {points_per_vessel} points each, {num_days} days from {month.title()} 2024...")
-    
-    month_num = MONTH_MAP[month.lower()]
-    all_data = []
-    
-    for day in range(1, num_days + 1):
-        url = f"https://coast.noaa.gov/htdata/CMSP/AISDataHandler/2024/AIS_2024_{month_num}_{day:02d}.zip"
-        response = requests.get(url, timeout=120)
-        response.raise_for_status()
-        
-        with zipfile.ZipFile(io.BytesIO(response.content)) as z:
-            with z.open(z.namelist()[0]) as f:
-                all_data.append(pd.read_csv(f)[['MMSI', 'BaseDateTime', 'LAT', 'LON']].dropna())
-    
-    df = pd.concat(all_data, ignore_index=True).sort_values(['MMSI', 'BaseDateTime'])
-    vessel_counts = df['MMSI'].value_counts()
-    valid_vessels = vessel_counts[vessel_counts >= points_per_vessel].head(num_vessels).index
-    
-    df_filtered = df[df['MMSI'].isin(valid_vessels)].groupby('MMSI').head(points_per_vessel)
-    df_filtered.to_csv(output_path, index=False)
-    
-    print(f"Success! Saved to {output_path}")
+# ---------------------------------------------------------------------------
+# ITU-R M.1371-5 Table 52 — complete group mappings used in this project
+# ---------------------------------------------------------------------------
 
-if __name__ == "__main__":
-    import argparse
-    
-    parser = argparse.ArgumentParser(
-        description='Download AIS vessel trajectory data from NOAA',
-        epilog='Example: python download_ais.py --vessels 100 --points 1000 --days 14 --month feb'
-    )
-    parser.add_argument("--output", default="sample_ais.csv", help="Output CSV path")
-    parser.add_argument("--vessels", type=int, default=50, help="Number of vessels")
-    parser.add_argument("--points", type=int, default=500, help="Points per vessel")
-    parser.add_argument("--days", type=int, default=7, help="Number of days")
-    parser.add_argument("--month", default="jan", help="Month (jan-dec, default: jan)")
-    
-    args = parser.parse_args()
-    
-    try:
-        download_sample_ais(args.output, args.vessels, args.points, args.days, args.month)
-    except Exception as e:
-        print(f"Failed: {e}")
+# 3-class: coarse vessel type (most common in literature)
+#   cargo     : 70-79  (70=all cargo, 71-74=hazmat A-D, 75-78=reserved, 79=no info)
+#   tanker    : 80-89  (80=all tanker, 81-84=hazmat A-D, 85-88=reserved, 89=no info)
+#   fishing   : 30     (fishing vessel)
+_MAP_3 = {
+    **{c: 0 for c in range(70, 80)},   # cargo
+    **{c: 1 for c in range(80, 90)},   # tanker
+    30: 2,                              # fishing
+}
+
+# 6-class: adds passenger, sailing, tug
+#   passenger : 60-69  (60=all, 61-64=hazmat A-D, 65-68=reserved, 69=no info)
+#   sailing   : 36     (sailing vessel — ITU Table 52, code 36)
+#   tug       : 52     (tug — ITU Table 52, code 52)
+#   NOTE: 31="vessel towing", 32="towing>200m" are operational codes,
+#         NOT the same as a tug vessel (52). Previous version used 31/32 wrongly.
+_MAP_6 = {
+    **{c: 0 for c in range(70, 80)},   # cargo
+    **{c: 1 for c in range(80, 90)},   # tanker
+    30: 2,                              # fishing
+    **{c: 3 for c in range(60, 70)},   # passenger
+    36: 4,                              # sailing
+    52: 5,                              # tug
+}
+
+# 9-class: adds military, pilot, SAR/law-enforcement
+#   military        : 35  (military ops — ITU Table 52, code 35)
+#   pilot           : 50  (pilot vessel — ITU Table 52, code 50)
+#   law_enforcement : 55  (law enforcement vessel — ITU Table 52, code 55)
+#   NOTE: previous version had 50→"law", 51→"special", 55→"military" — all wrong.
+#         51 = search and rescue, not "special"; 55 = law enforcement, not "military".
+#         35 = military, was not mapped at all.
+#   SAR (51) grouped with law_enforcement (55) because both are rare in NOAA data;
+#   keeping them separate would produce near-empty classes and hurt macro F1.
+_MAP_9 = {
+    **{c: 0 for c in range(70, 80)},   # cargo
+    **{c: 1 for c in range(80, 90)},   # tanker
+    30: 2,                              # fishing
+    **{c: 3 for c in range(60, 70)},   # passenger
+    36: 4,                              # sailing
+    52: 5,                              # tug
+    35: 6,                              # military
+    50: 7,                              # pilot vessel
+    51: 8, 55: 8,                       # SAR + law enforcement (grouped, see note above)
+}
+
+_LABEL_NAMES = {
+    3: ["cargo", "tanker", "fishing"],
+    6: ["cargo", "tanker", "fishing", "passenger", "sailing", "tug"],
+    9: ["cargo", "tanker", "fishing", "passenger", "sailing", "tug",
+        "military", "pilot", "sar_law"],
+}
+
+
+class AISDataset(Dataset):
+    def __init__(self, csv_path, window_size=64, min_traj_len=65,
+                 num_classes=3, max_windows=None):
+        """
+        Parameters
+        ----------
+        csv_path      : path to CSV with columns MMSI, BaseDateTime, LAT, LON, VesselType
+        window_size   : number of AIS points per trajectory window (default 64)
+        min_traj_len  : minimum AIS points a vessel must have to be included;
+                        must be > window_size (default 65)
+        num_classes   : 3, 6, or 9 — selects the label mapping above
+        max_windows   : if set, randomly subsample to this many windows (seed=42)
+        """
+        assert num_classes in (3, 6, 9), "num_classes must be 3, 6, or 9"
+
+        print(f"Loading AIS data from {csv_path}...")
+
+        self.window_size      = window_size
+        self.num_classes      = num_classes
+        self.trajectories     = []
+        self.labels           = []
+        self.pattern_to_label = {name: i
+                                 for i, name in enumerate(_LABEL_NAMES[num_classes])}
+
+        mapping = {3: _MAP_3, 6: _MAP_6, 9: _MAP_9}[num_classes]
+
+        df = pd.read_csv(csv_path).sort_values(['MMSI', 'BaseDateTime'])
+
+        skipped_short  = 0
+        skipped_notype = 0
+
+        for _, group in df.groupby('MMSI'):
+            if len(group) < min_traj_len:
+                skipped_short += 1
+                continue
+
+            try:
+                ship_type = int(group['VesselType'].iloc[0])
+            except (ValueError, TypeError):
+                skipped_notype += 1
+                continue
+
+            if ship_type not in mapping:
+                # vessel type exists but not in our chosen class set — skip
+                # (e.g. pleasure craft (37), HSC (40-49), etc.)
+                continue
+
+            label = mapping[ship_type]
+            traj  = group[['LON', 'LAT']].values
+            stride = max(1, window_size // 2)
+
+            for i in range(0, len(traj) - window_size, stride):
+                window = traj[i:i + window_size]
+                self.trajectories.append(window - window[0])  # centre at origin
+                self.labels.append(label)
+
+        if skipped_short:
+            print(f"  Skipped {skipped_short} vessels with < {min_traj_len} points")
+        if skipped_notype:
+            print(f"  Skipped {skipped_notype} vessels with unparseable VesselType")
+
+        # Optional subsample
+        if max_windows is not None and len(self.trajectories) > max_windows:
+            rng = np.random.default_rng(42)
+            idx = rng.choice(len(self.trajectories), size=max_windows, replace=False)
+            self.trajectories = [self.trajectories[i] for i in idx]
+            self.labels       = [self.labels[i]       for i in idx]
+            print(f"  Subsampled to {max_windows} windows (seed=42)")
+
+        print(f"Loaded {len(self.trajectories)} trajectory windows")
+        if self.labels:
+            unique, counts = np.unique(self.labels, return_counts=True)
+            label_keys = _LABEL_NAMES[num_classes]
+            for lbl, cnt in zip(unique, counts):
+                print(f"  {label_keys[lbl]}: {cnt}")
+
+    def __len__(self):
+        return len(self.trajectories)
+
+    def __getitem__(self, idx):
+        return (torch.tensor(self.trajectories[idx], dtype=torch.float32),
+                self.labels[idx])
