@@ -37,10 +37,10 @@ def train_classifier(dataset_path=None, num_classes=3, no_compression=False,
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Using device: {device}")
 
-    # ── Dataset ──────────────────────────────────────────────────────────────
+    # Dataset
     if dataset_path:
         from ais_dataset import AISDataset
-        # label_trajectories param removed — AISDataset always uses VesselType labels
+        # label_trajectories param removed  AISDataset always uses VesselType labels
         ais_dataset = AISDataset(dataset_path, window_size=64,
                                  num_classes=num_classes,
                                  max_windows=max_windows)
@@ -53,7 +53,7 @@ def train_classifier(dataset_path=None, num_classes=3, no_compression=False,
     label_names = list(full_dataset.pattern_to_label.keys())
     num_classes_actual = len(label_names)
 
-    # ── Train / test split ───────────────────────────────────────────────────
+    # Train / test split
     n = len(full_dataset)
     if n < 2:
         raise ValueError(f"Dataset too small ({n} windows). "
@@ -66,19 +66,19 @@ def train_classifier(dataset_path=None, num_classes=3, no_compression=False,
     train_loader = DataLoader(train_dataset, batch_size=min(32, train_size), shuffle=True)
     test_loader  = DataLoader(test_dataset,  batch_size=min(32, test_size))
 
-    # ── VQ-VAE (frozen) ──────────────────────────────────────────────────────
+    # VQ-VAE (frozen)
     vqvae = TrajectoryVQVAE(embedding_dim=128, num_embeddings=1024).to(device)
     vqvae.load_state_dict(torch.load("trajectory_seq_vqvae.pth", map_location=device))
     vqvae.eval()
     for param in vqvae.parameters():
         param.requires_grad = False
 
-    # ── Classifier ───────────────────────────────────────────────────────────
+    # Classifier
     classifier = TinyCNNClassifier(input_dim=128, num_classes=num_classes_actual).to(device)
     optimizer  = torch.optim.Adam(classifier.parameters(), lr=2e-4)
     criterion  = nn.CrossEntropyLoss()
 
-    # ── Training loop ────────────────────────────────────────────────────────
+    # Training loop
     for epoch in range(epochs):
         classifier.train()
         for windows, _desc, labels in train_loader:
@@ -100,7 +100,7 @@ def train_classifier(dataset_path=None, num_classes=3, no_compression=False,
         if (epoch + 1) % 10 == 0:
             print(f"Epoch {epoch+1}/{epochs}  loss={loss.item():.4f}")
 
-    # ── Evaluation ───────────────────────────────────────────────────────────
+    # Evaluation
     classifier.eval()
     y_true, y_pred = [], []
 
@@ -121,7 +121,7 @@ def train_classifier(dataset_path=None, num_classes=3, no_compression=False,
     f1 = f1_score(y_true, y_pred, average='macro', zero_division=0)
     print(f"\nF1 Score (macro): {f1:.4f}")
 
-    # ── Confusion matrix ─────────────────────────────────────────────────────
+    # Confusion matrix
     cm = confusion_matrix(y_true, y_pred, labels=list(range(num_classes_actual)))
     cm_norm = cm.astype(np.float32) / (cm.sum(axis=1, keepdims=True) + 1e-10)
 
@@ -131,12 +131,12 @@ def train_classifier(dataset_path=None, num_classes=3, no_compression=False,
     disp = ConfusionMatrixDisplay(confusion_matrix=cm_norm, display_labels=label_names)
     fig, ax = plt.subplots(figsize=(8, 6))
     disp.plot(cmap="Blues", values_format=".1%", ax=ax)
-    ax.set_title(f"{output_name} — {mode}")
+    ax.set_title(f"{output_name}  {mode}")
     plt.tight_layout()
     plt.savefig(f"output/{output_name}_{mode}_confusion.png", dpi=120)
     plt.close()
 
-    # ── Save results JSON ────────────────────────────────────────────────────
+    # Save results JSON
     dataset_tag = output_name.split('_')[0] if '_' in output_name else output_name
     results = {
         "dataset":          dataset_tag,
@@ -151,7 +151,7 @@ def train_classifier(dataset_path=None, num_classes=3, no_compression=False,
     print(f"Saved: {json_path}")
 
 
-# ── CLI entry point ───────────────────────────────────────────────────────────
+# CLI entry point
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--dataset",      default=None,

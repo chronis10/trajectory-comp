@@ -1,5 +1,5 @@
 """
-AIS Vessel Type Codes — Reference:
+AIS Vessel Type Codes  Reference:
   ITU-R M.1371-5 (2014), Annex 8, Table 52 "Type of ship and cargo type"
   https://www.itu.int/rec/R-REC-M.1371/en
 
@@ -27,7 +27,7 @@ from torch.utils.data import Dataset
 
 
 # ---------------------------------------------------------------------------
-# ITU-R M.1371-5 Table 52 — complete group mappings used in this project
+# ITU-R M.1371-5 Table 52  complete group mappings used in this project
 # ---------------------------------------------------------------------------
 
 # 3-class: coarse vessel type (most common in literature)
@@ -42,8 +42,8 @@ _MAP_3 = {
 
 # 6-class: adds passenger, sailing, tug
 #   passenger : 60-69  (60=all, 61-64=hazmat A-D, 65-68=reserved, 69=no info)
-#   sailing   : 36     (sailing vessel — ITU Table 52, code 36)
-#   tug       : 52     (tug — ITU Table 52, code 52)
+#   sailing   : 36     (sailing vessel  ITU Table 52, code 36)
+#   tug       : 52     (tug  ITU Table 52, code 52)
 #   NOTE: 31="vessel towing", 32="towing>200m" are operational codes,
 #         NOT the same as a tug vessel (52). Previous version used 31/32 wrongly.
 _MAP_6 = {
@@ -56,10 +56,10 @@ _MAP_6 = {
 }
 
 # 9-class: adds military, pilot, SAR/law-enforcement
-#   military        : 35  (military ops — ITU Table 52, code 35)
-#   pilot           : 50  (pilot vessel — ITU Table 52, code 50)
-#   law_enforcement : 55  (law enforcement vessel — ITU Table 52, code 55)
-#   NOTE: previous version had 50→"law", 51→"special", 55→"military" — all wrong.
+#   military        : 35  (military ops  ITU Table 52, code 35)
+#   pilot           : 50  (pilot vessel  ITU Table 52, code 50)
+#   law_enforcement : 55  (law enforcement vessel  ITU Table 52, code 55)
+#   NOTE: previous version had 50→"law", 51→"special", 55→"military"  all wrong.
 #         51 = search and rescue, not "special"; 55 = law enforcement, not "military".
 #         35 = military, was not mapped at all.
 #   SAR (51) grouped with law_enforcement (55) because both are rare in NOAA data;
@@ -94,7 +94,7 @@ class AISDataset(Dataset):
         window_size   : number of AIS points per trajectory window (default 64)
         min_traj_len  : minimum AIS points a vessel must have to be included;
                         must be > window_size (default 65)
-        num_classes   : 3, 6, or 9 — selects the label mapping above
+        num_classes   : 3, 6, or 9  selects the label mapping above
         max_windows   : if set, randomly subsample to this many windows (seed=42)
         """
         assert num_classes in (3, 6, 9), "num_classes must be 3, 6, or 9"
@@ -127,7 +127,7 @@ class AISDataset(Dataset):
                 continue
 
             if ship_type not in mapping:
-                # vessel type exists but not in our chosen class set — skip
+                # vessel type exists but not in our chosen class set  skip
                 # (e.g. pleasure craft (37), HSC (40-49), etc.)
                 continue
 

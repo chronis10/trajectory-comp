@@ -17,7 +17,7 @@ class Colors:
     RESET = '\033[0m'
 
 def print_test(name, passed, message=""):
-    status = f"{Colors.GREEN}✓ PASS{Colors.RESET}" if passed else f"{Colors.RED}✗ FAIL{Colors.RESET}"
+    status = f"{Colors.GREEN} PASS{Colors.RESET}" if passed else f"{Colors.RED} FAIL{Colors.RESET}"
     print(f"{status} {name}")
     if message and not passed:
         print(f"  {Colors.YELLOW}{message}{Colors.RESET}")
@@ -426,7 +426,7 @@ def main():
     passed = sum(1 for _, p in results if p)
     
     for name, result in results:
-        status = f"{Colors.GREEN}✓{Colors.RESET}" if result else f"{Colors.RED}✗{Colors.RESET}"
+        status = f"{Colors.GREEN}{Colors.RESET}" if result else f"{Colors.RED}{Colors.RESET}"
         print(f"{status} {name}")
     
     print("\n" + "="*60)

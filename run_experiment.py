@@ -17,20 +17,23 @@ except ImportError:
 import os
 import time
 
-# ── Configuration ─────────────────────────────────────────────────────────────
+#################
+# Configuration #
+#################
+
 DATASETS = {
-    'marinecadastre': 'marinecadastre_ais.csv',
-    'ushant':         'ushant_ais.csv',
-    'piraeus':        'piraeus_ais.csv',
+    'January Dataset': 'jan_ais.csv',
+    'April Dataset':         'apr_ais.csv',
+    'July Dataset':        'july_ais.csv',
 }
-TASKS = [3, 6, 9]  # number of classes
+TASKS = [3, 6, 9]
 
-EPOCHS        = 20      # keep low for experiment throughput
-MAX_WINDOWS   = 10000   # cap windows per dataset to keep loading fast
-TIMEOUT_SEC   = 1800    # 30 min hard limit per experiment subprocess
+EPOCHS        = 20
+MAX_WINDOWS   = 10000
+TIMEOUT_SEC   = 1800
 
 
-# ── Single experiment ──────────────────────────────────────────────────────────
+
 def run_experiment(dataset_name, csv_path, num_classes, no_compression):
     mode        = "original" if no_compression else "compressed"
     output_name = f"{dataset_name}_{num_classes}class"
@@ -60,28 +63,25 @@ def run_experiment(dataset_name, csv_path, num_classes, no_compression):
         )
     except subprocess.TimeoutExpired:
         elapsed = time.time() - t0
-        print(f"✗ Timed out after {elapsed/60:.1f} min")
+        print(f" Timed out after {elapsed/60:.1f} min")
         return None
 
     elapsed = time.time() - t0
 
     if result.returncode != 0:
-        print(f"✗ Failed (took {elapsed:.1f}s)")
-        # Print last 800 chars of each stream so the error is visible
+        print(f" Failed (took {elapsed:.1f}s)")
         if result.stdout:
             print("STDOUT:", result.stdout[-800:])
         if result.stderr:
             print("STDERR:", result.stderr[-800:])
         return None
 
-    print(f"✓ Success (took {elapsed:.1f}s)")
-    # Echo the last few lines of stdout (loss + F1)
+    print(f" Success (took {elapsed:.1f}s)")
     for line in result.stdout.strip().splitlines()[-5:]:
         print(" ", line)
     return f"output/{output_name}_{mode}_results.json"
 
 
-# ── Result collection ──────────────────────────────────────────────────────────
 def collect_results(results_files):
     results = []
     for path in results_files:
@@ -94,7 +94,6 @@ def collect_results(results_files):
     return results
 
 
-# ── Comparison table ───────────────────────────────────────────────────────────
 def create_comparison_table(results):
     rows = []
     for dataset_name in DATASETS:
@@ -120,7 +119,6 @@ def create_comparison_table(results):
     return pd.DataFrame(rows)
 
 
-# ── Visualisations ─────────────────────────────────────────────────────────────
 def create_visualizations(df):
     if df.empty:
         print("No data to visualise")
@@ -128,7 +126,6 @@ def create_visualizations(df):
 
     fig, axes = plt.subplots(1, 2, figsize=(14, 5))
 
-    # Bar chart
     df_plot = df.copy()
     df_plot['Experiment'] = df_plot['Dataset'] + '\n' + df_plot['Task']
     x     = range(len(df_plot))
@@ -174,10 +171,9 @@ def create_visualizations(df):
     out = 'output/comparison_plot.png'
     plt.savefig(out, dpi=150, bbox_inches='tight')
     plt.close()
-    print(f"✓ Visualisation saved to {out}")
+    print(f" Visualisation saved to {out}")
 
 
-# ── Summary ────────────────────────────────────────────────────────────────────
 def print_summary(df):
     if df.empty:
         return
@@ -192,7 +188,6 @@ def print_summary(df):
     print(f"Max  retention        : {df['Retention_%'].max():.2f}%")
 
 
-# ── Main ───────────────────────────────────────────────────────────────────────
 def main():
     print("="*60)
     print("VQ-VAE TRAJECTORY COMPRESSION EVALUATION")
@@ -202,7 +197,7 @@ def main():
 
     available = {k: v for k, v in DATASETS.items() if os.path.exists(v)}
     if not available:
-        print("\n✗ No datasets found! Run: python download_all_datasets.py")
+        print("\n No datasets found! Run: python download_all_datasets.py")
         return
 
     total = len(available) * len(TASKS) * 2
@@ -228,7 +223,6 @@ def main():
 
     total_time = time.time() - wall_t0
 
-    # ── Collect & report ───────────────────────────────────────────────────
     print("\n" + "="*60)
     print("COLLECTING RESULTS")
     print("="*60)
@@ -240,7 +234,7 @@ def main():
 
     if not df.empty:
         df.to_csv('output/comparison_table.csv', index=False)
-        print("\n✓ Results saved to output/comparison_table.csv")
+        print("\n Results saved to output/comparison_table.csv")
         print("\n" + "="*60)
         print("RESULTS TABLE")
         print("="*60)
@@ -253,13 +247,13 @@ def main():
         print("\n" + "="*60)
         print("OUTPUT FILES")
         print("="*60)
-        print(f"✓ output/comparison_table.csv  ({len(df)} rows)")
-        print(f"✓ output/comparison_plot.png")
-        print(f"✓ output/*_confusion.png       ({cm_count} files)")
-        print(f"✓ output/*_results.json        ({json_count} files)")
-        print(f"\n⏱  Total wall time: {total_time/60:.1f} min")
+        print(f" output/comparison_table.csv  ({len(df)} rows)")
+        print(f" output/comparison_plot.png")
+        print(f" output/*_confusion.png       ({cm_count} files)")
+        print(f" output/*_results.json        ({json_count} files)")
+        print(f"\n  Total wall time: {total_time/60:.1f} min")
     else:
-        print("\n✗ No paired results collected (need both original + compressed to compare)")
+        print("\n No paired results collected (need both original + compressed to compare)")
         print("  Partial JSON files are still in output/ for inspection")
 
 
