@@ -1,19 +1,8 @@
 """
 Download 3 balanced AIS datasets for VQ-VAE compression experiments.
-
-KEY DIFFERENCE from previous version:
-  Old: downloaded 1 day per dataset → dominated by cargo/tanker/fishing
-       → sailing, tug, military, pilot, sar_law had 0 samples → broken 9-class
-
-  New: downloads multiple days per month, accumulating vessels per class,
-       stops when ALL 9 classes have >= TARGET_PER_CLASS qualifying vessels,
-       then balances by capping each class to the same count.
-       Result: equal representation of all 9 vessel types.
-
-3 datasets = 3 months of NOAA MarineCadastre:
-  marinecadastre_ais.csv  → January 2024
-  ushant_ais.csv          → April 2024
-  piraeus_ais.csv         → July 2024
+  jan_ais.csv
+  apr_ais.csv
+  jul_ais.csv
 """
 
 import requests
@@ -23,8 +12,6 @@ import pandas as pd
 import numpy as np
 import os
 import time
-
-# ── Constants ─────────────────────────────────────────────────────────────────
 
 MIN_VESSEL_ROWS  = 65    # vessel must have >= this many AIS points (> window_size=64)
 TARGET_PER_CLASS = 100   # target qualifying vessels per class
@@ -45,8 +32,6 @@ CLASS_CODES = {
 
 ALL_VALID_CODES = [code for codes in CLASS_CODES.values() for code in codes]
 
-
-# ── Fetch one day from NOAA ───────────────────────────────────────────────────
 
 def _fetch_day(month_str, day):
     """Download and parse one day of NOAA AIS data. Returns DataFrame or None."""
@@ -78,8 +63,6 @@ def _fetch_day(month_str, day):
     return pd.concat(chunks, ignore_index=True)
 
 
-# ── Count qualifying vessels per class ───────────────────────────────────────
-
 def _class_counts(df):
     """Return dict of {class_name: n_qualifying_vessels} for the given DataFrame."""
     if df.empty:
@@ -93,8 +76,6 @@ def _class_counts(df):
     return result
 
 
-# ── Main download function ────────────────────────────────────────────────────
-
 def download_balanced(month_str, output_path, label):
     """
     Download days 1..MAX_DAYS for the given month, accumulating data until
@@ -105,7 +86,6 @@ def download_balanced(month_str, output_path, label):
     print(f"DOWNLOADING: {label}")
     print(f"{'='*60}")
 
-    # ── Check if existing file is already balanced ────────────────────────────
     if os.path.exists(output_path):
         try:
             existing = pd.read_csv(output_path, usecols=["MMSI", "VesselType"],
@@ -121,7 +101,6 @@ def download_balanced(month_str, output_path, label):
             print(f"  Could not validate existing file: {e} — re-downloading")
         os.remove(output_path)
 
-    # ── Accumulate days until all classes are satisfied ───────────────────────
     accumulated = pd.DataFrame()
 
     for day in range(1, MAX_DAYS + 1):
@@ -142,7 +121,6 @@ def download_balanced(month_str, output_path, label):
             continue
 
         accumulated = pd.concat([accumulated, day_df], ignore_index=True)
-        # Drop duplicate pings (same vessel, same timestamp across days)
         accumulated.drop_duplicates(subset=["MMSI", "BaseDateTime"], inplace=True)
 
         counts = _class_counts(accumulated)
@@ -160,7 +138,6 @@ def download_balanced(month_str, output_path, label):
     if accumulated.empty:
         raise RuntimeError(f"No data downloaded for {label}")
 
-    # ── Balance: keep only qualifying vessels, cap each class equally ─────────
     vessel_point_counts = accumulated.groupby("MMSI").size()
     qualifying_mmsis    = set(vessel_point_counts[vessel_point_counts >= MIN_VESSEL_ROWS].index)
     accumulated         = accumulated[accumulated["MMSI"].isin(qualifying_mmsis)].copy()
@@ -201,8 +178,6 @@ def download_balanced(month_str, output_path, label):
         print(f"    {cls:12s}: {n} vessels")
 
 
-# ── Entry point ───────────────────────────────────────────────────────────────
-
 def main():
     print("\n" + "="*60)
     print("BALANCED AIS DATASET DOWNLOADER")
@@ -213,9 +188,9 @@ def main():
     print("="*60)
 
     datasets = [
-        ("01", "marinecadastre_ais.csv", "MarineCadastre Jan 2024"),
-        ("04", "ushant_ais.csv",         "Ushant/NOAA Apr 2024"),
-        ("07", "piraeus_ais.csv",        "Piraeus/NOAA Jul 2024"),
+        ("01", "jan_ais.csv", "NOAA Jan 2024"),
+        ("04", "apr_ais.csv", "NOAA Apr 2024"),
+        ("07", "july_ais.csv", "NOAA Jul 2024"),
     ]
 
     success = 0
@@ -230,7 +205,7 @@ def main():
     print(f"DONE: {success}/3 datasets downloaded and balanced")
     print("="*60)
     if success > 0:
-        print("Next: python train_traj.py --dataset ais --epochs 50")
+        print("Next: python train_traj.py --dataset ais --epochs 50 --out balanced_trajectory_seq_vqvae.pth")
     else:
         print("No datasets. Check internet connection.")
 

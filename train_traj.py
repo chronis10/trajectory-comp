@@ -82,7 +82,7 @@ def visualize_reconstruction(orig, recon, step, out_dir="output"):
     ax[1].axis('equal')
     ax[1].axis('off')
     plt.tight_layout()
-    plt.savefig(f"{out_dir}/recon_{step:06d}.png")
+    plt.savefig(f"{out_dir}/recon/recon_{step:06d}.png")
     plt.close()
 
 
@@ -90,7 +90,7 @@ def visualize_reconstruction(orig, recon, step, out_dir="output"):
 # Training #
 ############
 
-def train(dataset, num_epochs):
+def train(dataset, num_epochs, filename):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"\nDevice:  {device}")
 
@@ -130,7 +130,7 @@ def train(dataset, num_epochs):
 
             global_step += 1
 
-    torch.save(model.state_dict(), "trajectory_seq_vqvae.pth")
+    torch.save(model.state_dict(), f"{filename}.pth")
     print("\nTraining complete. Model saved to trajectory_seq_vqvae.pth")
 
 
@@ -142,15 +142,16 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument('--dataset', default='synthetic', choices=['synthetic', 'ais'])
     parser.add_argument('--epochs',  type=int, default=100)
+    parser.add_argument('--out', default="trajectory_seq_vqvae")
     args = parser.parse_args()
 
     dataset_type = args.dataset
     num_epochs = args.epochs
-
+    filename = args.out
 
     dataset    = create_dataset(dataset_type)
     print(f"Dataset: {dataset_type}")
     print(f"Epochs:  {num_epochs}\n")
 
 
-    train(dataset, num_epochs)
+    train(dataset, num_epochs, filename)
