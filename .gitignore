@@ -4,3 +4,9 @@
 /output/
 /.vscode/
 *.csv
+*.pyc
+*.pyo
+*.pyd
+.idea/
+trained/*.pth
+!trained/trajectory_vqvae.pth
