@@ -19,7 +19,7 @@ TRAINED = _ROOT / "trained"
 CKPT = TRAINED / "trajectory_vqvae.pth"
 
 
-def evaluate(use_real_data: bool = False) -> None:
+def evaluate(use_real_data: bool = False, out: str = 'confusion_matrix') -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     if use_real_data:
@@ -105,7 +105,7 @@ def evaluate(use_real_data: bool = False) -> None:
     disp.plot(cmap="Blues", values_format=".1%")
     plt.title("Normalised Confusion Matrix")
     plt.tight_layout()
-    out = ASSETS / "confusion_matrix.png"
+    out = ASSETS / f"{out}_confusion_matrix.png"
     plt.savefig(out)
     plt.close()
     print(f"Confusion matrix saved to {out}")
@@ -114,4 +114,6 @@ def evaluate(use_real_data: bool = False) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--real", action="store_true")
-    evaluate(use_real_data=parser.parse_args().real)
+    parser.add_argument("--out", default="fishing")
+    args = parser.parse_args()
+    evaluate(use_real_data=args.real, out=args.out)
