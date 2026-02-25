@@ -1,4 +1,5 @@
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -19,7 +20,7 @@ TRAINED = _ROOT / "trained"
 CKPT = TRAINED / "trajectory_vqvae.pth"
 
 
-def evaluate(use_real_data: bool = False, out: str = 'confusion_matrix') -> None:
+def evaluate(use_real_data: bool = False, out: str = "confusion_matrix") -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     if use_real_data:
@@ -101,14 +102,32 @@ def evaluate(use_real_data: bool = False, out: str = 'confusion_matrix') -> None
     cm_norm = cm.astype(np.float32) / row_sum
 
     ASSETS.mkdir(parents=True, exist_ok=True)
+
     disp = ConfusionMatrixDisplay(confusion_matrix=cm_norm, display_labels=label_names)
     disp.plot(cmap="Blues", values_format=".1%")
     plt.title("Normalised Confusion Matrix")
     plt.tight_layout()
-    out = ASSETS / f"{out}_confusion_matrix.png"
-    plt.savefig(out)
+    img_path = ASSETS / f"{out}_confusion_matrix.png"
+    plt.savefig(img_path)
     plt.close()
-    print(f"Confusion matrix saved to {out}")
+    print(f"Confusion matrix saved to {img_path}")
+
+    results = {
+        "f1_macro": round(float(f1), 6),
+        "label_names": label_names,
+        "confusion_matrix": {
+            "rows": label_names,
+            "cols": label_names,
+            "values": [
+                [round(float(cm_norm[i, j]), 6) for j in range(num_classes)]
+                for i in range(num_classes)
+            ],
+        },
+    }
+    json_path = ASSETS / f"{out}_avg_results.json"
+    with open(json_path, "w") as f:
+        json.dump(results, f, indent=2)
+    print(f"Results saved to {json_path}")
 
 
 if __name__ == "__main__":
