@@ -124,7 +124,7 @@ def evaluate(use_real_data: bool = False, out: str = "confusion_matrix") -> None
             ],
         },
     }
-    json_path = ASSETS / f"{out}_avg_results.json"
+    json_path = ASSETS / f"{out}_results.json"
     with open(json_path, "w") as f:
         json.dump(results, f, indent=2)
     print(f"Results saved to {json_path}")
