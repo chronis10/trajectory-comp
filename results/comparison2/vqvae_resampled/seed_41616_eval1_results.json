@@ -1,0 +1,27 @@
+{
+  "f1_macro": 0.823096,
+  "label_names": [
+    "sailing",
+    "fishing"
+  ],
+  "confusion_matrix": {
+    "rows": [
+      "sailing",
+      "fishing"
+    ],
+    "cols": [
+      "sailing",
+      "fishing"
+    ],
+    "values": [
+      [
+        0.8,
+        0.2
+      ],
+      [
+        0.105263,
+        0.894737
+      ]
+    ]
+  }
+}
