@@ -2,21 +2,6 @@
 train_vqvae.py — VQ-VAE training with direction + length losses
 ===============================================================
 
-Changes from previous version:
-  1. Segment-level train/val split using seg_ids from pkl (no leakage).
-     Falls back to window-level split if seg_ids not present.
-
-  2. Direction consistency loss replaces the collapsed phys_loss.
-     Penalises reconstructed step directions that deviate from the
-     vessel's observed heading. Scale-invariant — will not collapse.
-
-  3. Length loss: penalises the decoder for producing a trajectory
-     whose total path length differs from the original. Fixes GRU drift.
-
-  4. lambda_delta removed (was always zero after epoch 5).
-     lambda_phys now controls the direction loss weight.
-     lambda_length controls the length loss weight (new arg).
-
 Loss
 ----
   x_rel        = x[:,:,:2] - x[:,0:1,:2]          relative positions
@@ -43,14 +28,11 @@ Loss
 
 Usage
 -----
-# quick sanity check (~5 min)
 python train_vqvae.py --pkl trajectories_fixed.pkl --fast
 
-# medium check (~15 min)  ← run this first
 python train_vqvae.py --pkl trajectories_fixed.pkl --normal_speed \\
        --beta_max 0.05 --lambda_phys 1.0 --lambda_length 0.5
 
-# full training (~45 min)
 python train_vqvae.py --pkl trajectories_fixed.pkl --epochs 120 \\
        --beta_max 0.05 --lambda_phys 1.0 --lambda_length 0.5 \\
        --cls_warmup_start 15 --cls_warmup_end 40 --dead_threshold 0.5
@@ -574,7 +556,7 @@ def main():
             "val_acc": val_acc,
         })
 
-        if val_acc >= best_val_acc:
+        if val_acc >= best_val_acc and epoch >= args.cls_warmup_end:
             best_val_acc = val_acc
             torch.save({
                 "model_state":  model.state_dict(),
