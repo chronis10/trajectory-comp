@@ -174,14 +174,13 @@ def compute_losses(model, X_batch, y_batch, class_weights,
     dir_loss = (1.0 - cos_sim).mean()
 
     # ── length loss ──────────────────────────────────────────────────────────
-    # Use MEAN step size not sum — keeps scale ~0.001, same order as recon.
-    # sum() produces ~0.5 which with any lambda overwhelms recon completely.
-    recon_lengths = torch.norm(delta_recon, dim=-1).mean(dim=1)   # (B,)
-    orig_lengths  = torch.norm(delta_tgt,   dim=-1).mean(dim=1)   # (B,)
+    # penalise trajectories that are too short or too long
+    recon_lengths = torch.norm(delta_recon, dim=-1).sum(dim=1)    # (B,)
+    orig_lengths  = torch.norm(delta_tgt,   dim=-1).sum(dim=1)    # (B,)
     length_loss   = F.mse_loss(recon_lengths, orig_lengths)
 
     # ── classification ───────────────────────────────────────────────────────
-    cls_loss = F.cross_entropy(logits, y_batch)  # sampler handles class balance
+    cls_loss = F.cross_entropy(logits, y_batch, weight=class_weights)
 
     total = (recon_loss
              + lambda_phys   * dir_loss
@@ -387,12 +386,12 @@ def main():
     parser.add_argument("--hidden_channels",   type=int,   default=256)
     parser.add_argument("--lr",                type=float, default=1e-4)
     parser.add_argument("--beta_max",          type=float, default=0.05)
-    parser.add_argument("--lambda_phys",       type=float, default=0.05,
+    parser.add_argument("--lambda_phys",       type=float, default=1.0,
                         help="Weight on direction consistency loss")
-    parser.add_argument("--lambda_length",     type=float, default=10.0,
-                        help="Weight on trajectory length loss (mean step size, not sum)")
+    parser.add_argument("--lambda_length",     type=float, default=0.5,
+                        help="Weight on trajectory length loss")
     parser.add_argument("--cls_warmup_start",  type=int,   default=15)
-    parser.add_argument("--cls_warmup_end",    type=int,   default=35)
+    parser.add_argument("--cls_warmup_end",    type=int,   default=40)
     parser.add_argument("--dead_threshold",    type=float, default=0.5)
     parser.add_argument("--val_split",         type=float, default=0.2)
     parser.add_argument("--seed",              type=int,   default=42)
@@ -409,9 +408,9 @@ def main():
         args.diag_every = 0
         print("*** FAST MODE: 15 epochs, 20% segments ***")
     if args.normal_speed:
-        args.epochs     = 50
+        args.epochs     = 40
         args.diag_every = 5
-        print("*** NORMAL SPEED: 50 epochs, 50% segments ***")
+        print("*** NORMAL SPEED: 40 epochs, 50% segments ***")
 
     if args.out is None:
         from datetime import datetime
@@ -564,9 +563,7 @@ def main():
             "val_acc": val_acc,
         })
 
-        # Only save after classifier has been fully trained
-        # (saves before cls_warmup_end reflect all-fishing prediction, not real accuracy)
-        if val_acc >= best_val_acc and epoch >= args.cls_warmup_end:
+        if val_acc >= best_val_acc:
             best_val_acc = val_acc
             torch.save({
                 "model_state":  model.state_dict(),

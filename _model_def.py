@@ -234,9 +234,7 @@ class Decoder(nn.Module):
         pe_inp      = self.pe(T, z_q.device).expand(B, -1, -1)   # (B, T, D)
         anchor_proj = self.anchor_proj(anchor)                     # (B, D)
         anchor_bc   = anchor_proj.unsqueeze(1).expand(-1, T, -1)  # (B, T, D)
-        # Scale kin by 0.1: starts as small correction, not primary drive.
-        # Without this, dir_loss grows kin_proj too fast, causing overshooting.
-        kin         = self.kin_proj(speed_heading) * 0.1           # (B, T, D)
+        kin         = self.kin_proj(speed_heading)                 # (B, T, D)
 
         inp    = torch.cat([z_q, pe_inp, anchor_bc, kin], dim=-1)  # (B, T, 4D)
         out, _ = self.gru(inp, h0)
