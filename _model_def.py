@@ -1,21 +1,3 @@
-"""
-_model_def.py — VQ-VAE for AIS trajectory compression + classification
-=======================================================================
-
-Changes from previous version:
-  1. Decoder now receives speed+heading at every timestep (kin_proj).
-     GRU input: [z_q | PE | anchor_proj | kin_proj] = 4 * embedding_dim
-     This gives the decoder direct access to vessel kinematics per step,
-     eliminating jitter and drift failures.
-
-  2. PhysicsProjector removed — replaced by direction consistency loss
-     in train_vqvae.py using heading analytically.
-
-  3. VQVAE.forward now returns 6 values instead of 7 (phys_delta removed).
-
-Everything else (encoder, VQ, classifier) is unchanged.
-"""
-
 import math
 import torch
 import torch.nn as nn
@@ -66,7 +48,7 @@ class DilatedResBlock(nn.Module):
 
 
 # ---------------------------------------------------------------------------
-# Encoder — Dilated Conv1D stack  (unchanged)
+# Encoder — Dilated Conv1D stack  
 # ---------------------------------------------------------------------------
 
 class Encoder(nn.Module):
@@ -93,7 +75,7 @@ class Encoder(nn.Module):
 
 
 # ---------------------------------------------------------------------------
-# EMA Vector Quantizer  (unchanged)
+# EMA Vector Quantizer  
 # ---------------------------------------------------------------------------
 
 class VectorQuantizer(nn.Module):
@@ -164,7 +146,7 @@ class VectorQuantizer(nn.Module):
 
 
 # ---------------------------------------------------------------------------
-# Decoder — with per-step kinematic input
+# Decoder 
 # ---------------------------------------------------------------------------
 
 class Decoder(nn.Module):
@@ -174,11 +156,6 @@ class Decoder(nn.Module):
         PE[t]        — sinusoidal position encoding     (embedding_dim)
         anchor_proj  — projected absolute start point   (embedding_dim)
         kin_proj[t]  — projected speed+heading at t     (embedding_dim)
-
-    The kinematic input is the key addition over the previous version.
-    The GRU now knows the vessel's speed and heading at every step, so
-    it cannot produce a straight line when the heading says the vessel
-    is turning, and cannot stall when the vessel is moving fast.
     """
     def __init__(self, embedding_dim: int = 128, hidden_dim: int = 512,
                  num_layers: int = 2, dropout: float = 0.1):
@@ -242,7 +219,7 @@ class Decoder(nn.Module):
 
 
 # ---------------------------------------------------------------------------
-# Classifier  (unchanged)
+# Classifier  
 # ---------------------------------------------------------------------------
 
 class ClassifierHead(nn.Module):
