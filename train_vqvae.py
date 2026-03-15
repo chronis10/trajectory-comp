@@ -333,19 +333,30 @@ def epoch_reconstruction(model, X_all, y_all, labels, feat_min, feat_max,
         label_str = labels[int(y_all[idx])]
         mse       = float(np.mean((orig - rec) ** 2))
 
-        lat_min, lat_max = orig[:, 0].min(), orig[:, 0].max()
-        lon_min, lon_max = orig[:, 1].min(), orig[:, 1].max()
-        lat_pad = max((lat_max - lat_min) * 0.2, 1e-4)
-        lon_pad = max((lon_max - lon_min) * 0.2, 1e-4)
-        span    = max((lat_max - lat_min) + 2*lat_pad,
-                      (lon_max - lon_min) + 2*lon_pad)
-        ylim = ((lat_max + lat_min)/2 - span/2, (lat_max + lat_min)/2 + span/2)
-        xlim = ((lon_max + lon_min)/2 - span/2, (lon_max + lon_min)/2 + span/2)
+        # ── shared axis limits: cover both original and reconstruction ──────
+        # Per-panel limits: each plot is centred on its own data
+        def panel_limits(data, other=None, pad_frac=0.2, min_span=1e-4):
+            """Square axis limits centred on `data`, with optional padding
+            large enough to also show `other` if it is nearby."""
+            all_pts = np.concatenate([data, other], axis=0) if other is not None else data
+            lat_min, lat_max = all_pts[:, 0].min(), all_pts[:, 0].max()
+            lon_min, lon_max = all_pts[:, 1].min(), all_pts[:, 1].max()
+            lat_span = max(lat_max - lat_min, min_span)
+            lon_span = max(lon_max - lon_min, min_span)
+            span  = max(lat_span, lon_span) * (1 + pad_frac)
+            clat  = (lat_max + lat_min) / 2
+            clon  = (lon_max + lon_min) / 2
+            ylim  = (clat - span / 2, clat + span / 2)
+            xlim  = (clon - span / 2, clon + span / 2)
+            return xlim, ylim
+
+        orig_xlim, orig_ylim = panel_limits(orig)
+        rec_xlim,  rec_ylim  = panel_limits(rec)
 
         fig, axes = plt.subplots(1, 2, figsize=(10, 4))
-        for ax, data, color, title in [
-            (axes[0], orig, "steelblue",   f"Original  [{label_str}]"),
-            (axes[1], rec,  "forestgreen", f"Recon  MSE={mse:.5f}"),
+        for ax, data, color, title, xlim, ylim in [
+            (axes[0], orig, "steelblue",   f"Original  [{label_str}]", orig_xlim, orig_ylim),
+            (axes[1], rec,  "forestgreen", f"Recon  MSE={mse:.5f}",    rec_xlim,  rec_ylim),
         ]:
             ax.plot(data[:, 1], data[:, 0], "-o", color=color,
                     markersize=2, linewidth=1)

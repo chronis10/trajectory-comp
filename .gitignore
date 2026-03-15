@@ -10,3 +10,6 @@
 .idea/
 trained/*.pth
 !trained/trajectory_vqvae.pth
+recon_images/
+*.pth
+*.pkl
