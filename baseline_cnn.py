@@ -27,27 +27,47 @@ def segment_split(seg_ids, val_split=0.2, seed=42):
     return np.where(~val_mask)[0], np.where(val_mask)[0]
 
 
-def traj_to_image(traj_norm, img_size=64):
-    # only use lat/lon, both already normalised to [0,1]
-    # lon maps to x axis, lat maps to y axis (flipped so north is up)
-    img = np.zeros((img_size, img_size), dtype=np.float32)
+def print_metrics(preds, labels_arr, class_names, num_classes):
+    cm = np.zeros((num_classes, num_classes), dtype=int)
+    for p, l in zip(preds, labels_arr):
+        cm[l, p] += 1
+    print("\nPer-class metrics:")
+    f1s = []
+    for i, name in enumerate(class_names):
+        tp = cm[i, i]
+        fp = cm[:, i].sum() - tp
+        fn = cm[i, :].sum() - tp
+        prec = tp / max(tp + fp, 1)
+        rec  = tp / max(tp + fn, 1)
+        f1   = 2 * prec * rec / max(prec + rec, 1e-8)
+        f1s.append(f1)
+        print(f"  {name:>10}  acc={tp/max(cm[i,:].sum(),1)*100:.2f}%  "
+              f"prec={prec*100:.2f}%  recall={rec*100:.2f}%  F1={f1*100:.2f}%  n={cm[i,:].sum()}")
+    print(f"\nMacro F1   : {np.mean(f1s)*100:.2f}%")
+    print(f"Weighted F1: {sum(f1s[i]*cm[i,:].sum() for i in range(num_classes))/len(labels_arr)*100:.2f}%")
+    print(f"Overall acc: {(preds==labels_arr).mean()*100:.2f}%")
+    print("\nConfusion matrix (rows=true, cols=pred):")
+    print("         " + "  ".join(f"{n:>10}" for n in class_names))
+    for i, name in enumerate(class_names):
+        print(f"{name:>8} " + "  ".join(f"{cm[i,j]:>10d}" for j in range(num_classes)))
 
+
+def traj_to_image(traj_norm, img_size=64):
+    # lon → x axis, lat → y axis (flipped so north is up)
+    img = np.zeros((img_size, img_size), dtype=np.float32)
     lat = traj_norm[:, 0]
     lon = traj_norm[:, 1]
-
     px = np.clip((lon * (img_size - 1)).astype(int), 0, img_size - 1)
     py = np.clip(((1.0 - lat) * (img_size - 1)).astype(int), 0, img_size - 1)
-
     for i in range(len(px) - 1):
         x0, y0 = px[i], py[i]
         x1, y1 = px[i+1], py[i+1]
         steps = max(abs(x1 - x0), abs(y1 - y0), 1)
         for s in range(steps + 1):
             t = s / steps
-            xi = int(round(x0 + t * (x1 - x0)))
-            yi = int(round(y0 + t * (y1 - y0)))
-            img[np.clip(yi, 0, img_size-1), np.clip(xi, 0, img_size-1)] = 1.0
-
+            xi = np.clip(int(round(x0 + t * (x1 - x0))), 0, img_size - 1)
+            yi = np.clip(int(round(y0 + t * (y1 - y0))), 0, img_size - 1)
+            img[yi, xi] = 1.0
     return img
 
 
@@ -73,11 +93,9 @@ class TrajCNN(nn.Module):
             nn.Conv2d(1, 32, 3, padding=1, bias=False), nn.BatchNorm2d(32), nn.ReLU(),
             nn.Conv2d(32, 32, 3, padding=1, bias=False), nn.BatchNorm2d(32), nn.ReLU(),
             nn.MaxPool2d(2),
-
             nn.Conv2d(32, 64, 3, padding=1, bias=False), nn.BatchNorm2d(64), nn.ReLU(),
             nn.Conv2d(64, 64, 3, padding=1, bias=False), nn.BatchNorm2d(64), nn.ReLU(),
             nn.MaxPool2d(2),
-
             nn.Conv2d(64, 128, 3, padding=1, bias=False), nn.BatchNorm2d(128), nn.ReLU(),
             nn.Conv2d(128, 128, 3, padding=1, bias=False), nn.BatchNorm2d(128), nn.ReLU(),
             nn.AdaptiveAvgPool2d(1),
@@ -112,7 +130,7 @@ def train_epoch(model, loader, optimiser, device, class_weights):
 
 
 @torch.no_grad()
-def eval_epoch(model, loader, device, class_weights, class_names):
+def eval_epoch(model, loader, device, class_weights):
     model.eval()
     total_loss = correct = total = 0
     all_preds, all_labels = [], []
@@ -126,24 +144,16 @@ def eval_epoch(model, loader, device, class_weights, class_names):
         total   += len(labels)
         all_preds.append(preds.cpu())
         all_labels.append(labels.cpu())
-
-    all_preds  = torch.cat(all_preds)
-    all_labels = torch.cat(all_labels)
-
-    per_class = {}
-    for i, name in enumerate(class_names):
-        mask = all_labels == i
-        if mask.sum() > 0:
-            per_class[name] = (all_preds[mask] == all_labels[mask]).float().mean().item()
-
-    return total_loss / len(loader), correct / total, per_class, all_preds, all_labels
+    all_preds  = torch.cat(all_preds).numpy()
+    all_labels = torch.cat(all_labels).numpy()
+    return total_loss / len(loader), correct / total, all_preds, all_labels
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--pkl",       default="trajectories_fixed.pkl")
     parser.add_argument("--img_size",  type=int,   default=64)
-    parser.add_argument("--epochs",    type=int,   default=30)
+    parser.add_argument("--epochs",    type=int,   default=60)
     parser.add_argument("--batch",     type=int,   default=32)
     parser.add_argument("--lr",        type=float, default=1e-3)
     parser.add_argument("--val_split", type=float, default=0.2)
@@ -185,7 +195,8 @@ def main():
 
     model     = TrajCNN(num_classes=num_classes, dropout=args.dropout).to(device)
     optimiser = torch.optim.Adam(model.parameters(), lr=args.lr)
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimiser, T_max=args.epochs, eta_min=1e-5)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        optimiser, T_max=args.epochs, eta_min=1e-5)
     print(f"params: {sum(p.numel() for p in model.parameters()):,}")
 
     print(f"\n{'ep':>4} {'trn_loss':>9} {'trn_acc':>8} {'val_loss':>9} {'val_acc':>8}")
@@ -193,31 +204,24 @@ def main():
 
     best_val_acc = -1.0
     best_state   = None
+    best_preds   = None
+    best_labels  = None
 
     for epoch in range(1, args.epochs + 1):
-        trn_loss, trn_acc = train_epoch(model, trn_loader, optimiser, device, cw)
-        val_loss, val_acc, per_class, _, _ = eval_epoch(model, val_loader, device, cw, class_names)
+        trn_loss, trn_acc           = train_epoch(model, trn_loader, optimiser, device, cw)
+        val_loss, val_acc, vp, vl   = eval_epoch(model, val_loader, device, cw)
         scheduler.step()
-        print(f"{epoch:>4d} {trn_loss:>9.4f} {trn_acc*100:>7.2f}% {val_loss:>9.4f} {val_acc*100:>7.2f}%")
-
+        marker = " ←" if val_acc > best_val_acc else ""
+        print(f"{epoch:>4d} {trn_loss:>9.4f} {trn_acc*100:>7.2f}% "
+              f"{val_loss:>9.4f} {val_acc*100:>7.2f}%{marker}")
         if val_acc > best_val_acc:
             best_val_acc = val_acc
             best_state   = {k: v.cpu().clone() for k, v in model.state_dict().items()}
+            best_preds   = vp.copy()
+            best_labels  = vl.copy()
 
-    model.load_state_dict(best_state)
-    _, val_acc, per_class, all_preds, all_labels = eval_epoch(model, val_loader, device, cw, class_names)
-
-    print(f"\nbest val acc: {val_acc*100:.2f}%")
-    for name, acc in per_class.items():
-        print(f"  {name}: {acc*100:.2f}%")
-
-    cm = np.zeros((num_classes, num_classes), dtype=int)
-    for p, l in zip(all_preds.numpy(), all_labels.numpy()):
-        cm[l, p] += 1
-    print("\nconfusion matrix (rows=true, cols=pred):")
-    print("         " + "  ".join(f"{n:>10}" for n in class_names))
-    for i, name in enumerate(class_names):
-        print(f"{name:>8} " + "  ".join(f"{cm[i,j]:>10d}" for j in range(num_classes)))
+    print(f"\nbest val acc: {best_val_acc*100:.2f}%")
+    print_metrics(best_preds, best_labels, class_names, num_classes)
 
 
 if __name__ == "__main__":
