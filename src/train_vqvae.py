@@ -567,7 +567,9 @@ def main() -> None:
     parser.add_argument("--fast",        action="store_true",
                         help="20%% segments, 15 epochs (~5 min)")
     parser.add_argument("--normal_speed", action="store_true",
-                        help="50%% segments, 40 epochs (~15 min)")
+                            help="50%% segments, 40 epochs (~15 min)")
+    parser.add_argument("--ablation",     action="store_true",
+                            help="Save final epoch instead of best val_acc. Use with --beta_max 0.0")
     args = parser.parse_args()
 
     cfg = load_config(args.config)
@@ -764,7 +766,12 @@ def main() -> None:
         })
 
         # Save best checkpoint (only after classification warmup ends)
-        if val_acc >= best_val_acc and epoch >= cfg.training.cls_warmup_end:
+        save_cond = (
+            epoch == cfg.training.epochs
+            if args.ablation
+            else val_acc >= best_val_acc and epoch >= cfg.training.cls_warmup_end
+        )
+        if save_cond:
             best_val_acc = val_acc
             torch.save(
                 {
