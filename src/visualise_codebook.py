@@ -1,34 +1,17 @@
 """
-visualise_codebook_v2.py
+visualise_codebook.py
 ========================
-Improved UMAP visualisation of VQ-VAE codebook activations.
-
 Runs code extraction on ALL windows (train + val). UMAP is fit on all
 windows — more data gives a better manifold. All slice-to-val figures
 use the already-computed embedding; no second inference pass needed.
 
 Seed must be 42 to match training (3060 train / 764 val).
 
-Improvements over v1
---------------------
-- Decision boundary drawn on the UMAP val plot (logistic regression in
-  2D embedding space) so you can point at the line in the paper
-- Sailing points drawn larger and on top so they are never buried
-- Zoomed inset panel of the sailing cluster (paper-ready)
-- Codebook frequency and exclusive-code charts recoloured to match
-
-Four figures
-------------
-1. umap_val_boundary.png  — val set + logistic decision boundary in 2D
-2. umap_all_inset.png     — all windows, val solid, train faded, inset zoom
-3. codebook_freq.png      — top-80 codes stacked by class, all windows
-4. codebook_exclusive.png — codes exclusive to each class, all windows
-
 Usage
 -----
-    python visualise_codebook_v2.py --pth out/models/vqvae_ep120_...pth
-    python visualise_codebook_v2.py --pth out/models/...pth \\
-        --out figures/codebook_v2 --umap_neighbors 20
+    python visualise_codebook.py --pth out/models/vqvae_ep120_...pth
+    python visualise_codebook.py --pth out/models/...pth \\
+        --out figures/codebook --umap_neighbors 20
 """
 
 from __future__ import annotations
