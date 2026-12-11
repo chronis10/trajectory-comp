@@ -1,6 +1,6 @@
 # AIS Trajectory Compression and Classification — VQ-VAE
 
-A VQ-VAE system for compressing AIS vessel trajectories to 1 KB (10:1 ratio) while simultaneously classifying fishing vs. sailing activity from the compressed representation.
+This repository contains the experimental code for [*Learning Compressed AIS Trajectories with VQ-VAE for Activity Classification*](https://doi.org/10.1109/MDM71479.2026.00080), published at IEEE MDM 2026. The model uses a vector-quantized variational autoencoder (VQ-VAE) to encode Automatic Identification System (AIS) vessel trajectory windows as 1,024-byte sequences of codebook indices. The compressed representation supports trajectory reconstruction and classification of fishing and sailing activity.
 
 ---
 
@@ -17,6 +17,7 @@ A VQ-VAE system for compressing AIS vessel trajectories to 1 KB (10:1 ratio) whi
 9. [Configuration Reference](#configuration-reference)
 10. [Module Reference](#module-reference)
 11. [Results Summary](#results-summary)
+12. [Citation](#citation)
 
 ---
 
@@ -422,4 +423,22 @@ The VQ-VAE classifier operates on **512 compressed indices per trajectory** (1,0
 
 Codebook utilisation at epoch 120: **511/512 active codes (99.8%)**.
 
-Reconstruction MSE at epoch 120: **0.00325** (normalised coordinates).****
+Reconstruction MSE at epoch 120: **0.00325** (normalised coordinates).
+
+---
+
+## Citation
+
+If you use this code in your research, please cite the paper.
+
+```bibtex
+@inproceedings{chronis2026learning,
+  author    = {Chronis, Christos and Chatziargyros, Spyridon and Eirinaki, Magdalini and Tserpes, Konstantinos and Varlamis, Iraklis},
+  title     = {Learning Compressed {AIS} Trajectories with {VQ-VAE} for Activity Classification},
+  booktitle = {2026 27th IEEE International Conference on Mobile Data Management (MDM)},
+  year      = {2026},
+  pages     = {483--488},
+  publisher = {IEEE},
+  doi       = {10.1109/MDM71479.2026.00080}
+}
+```
