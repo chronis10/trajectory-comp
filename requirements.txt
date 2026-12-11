@@ -1,0 +1,9 @@
+kaggle
+matplotlib
+numpy
+pandas
+PyYAML
+scikit-learn
+scipy
+torch
+umap-learn
