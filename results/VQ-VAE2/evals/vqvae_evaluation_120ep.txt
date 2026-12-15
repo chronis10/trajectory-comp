@@ -1,0 +1,18 @@
+(trajectory-comp_env) spirosdev25@real:~/Desktop/TLSC/real/trajectory-comp$ python3 -m src.eval_vqvae --pth out/models/vqvae_ep120_d128_k512_lp1.0_ll0.5_b0.05_0324_2318.pth
+Device : cuda
+Classes: ['sailing', 'fishing']
+Val windows: 745
+
+Confusion matrix (rows=true, cols=pred):
+             sailing     fishing
+  sailing         83           0
+  fishing          4         658
+
+Per-class metrics:
+     sailing  acc=100.00%  precision=95.40%  recall=100.00%  F1=97.65%  n=83
+     fishing  acc=99.40%  precision=100.00%  recall=99.40%  F1=99.70%  n=662
+
+Overall accuracy : 99.46%
+Macro F1         : 98.67%
+Weighted F1      : 99.47%
+(trajectory-comp_env) spirosdev25@real:~/Desktop/TLSC/real/trajectory-comp$ python baseline_bigru.py --epochs 40 --hidden_dim 256

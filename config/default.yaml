@@ -1,0 +1,229 @@
+# =============================================================================
+# AIS Trajectory VQ-VAE — Experiment Configuration
+# =============================================================================
+# All scripts read this file by default.  Pass --config path/to/other.yaml
+# to switch experiments without touching code.
+# Any value here can be overridden on the CLI:
+#   python train_vqvae.py --config config/default.yaml --epochs 60
+#
+# Sections
+# --------
+#   paths        : where data and outputs live
+#   data         : preprocessing and windowing knobs
+#   split        : train/val split strategy
+#   model        : architecture choices (swap components here)
+#   training     : optimiser, scheduler, loss weights, class-balance
+#   baselines    : per-model overrides for the three baseline scripts
+#   eval         : evaluation-time settings
+#   misc         : logging, seed, device hints
+# =============================================================================
+
+# ── Paths ─────────────────────────────────────────────────────────────────────
+paths:
+  # Preprocessed feature tensor produced by preprocess_to_pkl.py
+  pkl: "out/pickles/trajectories_fixed.pkl"
+
+  # All .pth checkpoints land here.  The filename is auto-generated and
+  # carries every distinguishing hyperparameter — do not change the template.
+  models_dir: "out/models"
+
+  # preprocess_to_pkl.py writes its output here
+  pickles_dir: "out/pickles"
+
+  # Reconstruction image trees written during training
+  recon_images_dir: "recon_images"
+
+
+# ── Data / preprocessing ─────────────────────────────────────────────────────
+data:
+  # Number of timesteps per window after resampling.
+  # Must match the model's expected sequence length.
+  seq_len: 512
+
+  # Discard contiguous activity runs shorter than this many raw GPS points.
+  min_pts: 100
+
+  # Truncate activity runs longer than this before resampling.
+  # Controls the maximum raw-trajectory coverage per window.
+  max_pts: 2500
+
+  # Sliding-window stride as a fraction of seq_len.
+  # 0.5 → 50% overlap, doubling the number of windows per segment.
+  stride_frac: 0.5
+
+
+# ── Train / val split ─────────────────────────────────────────────────────────
+split:
+  # Fraction of unique segments held out for validation.
+  # Split is done at segment level so no window leaks across the boundary.
+  val_frac: 0.2
+
+  # Controls shuffling of segments before the split.
+  seed: 42
+
+
+# ── Model architecture ────────────────────────────────────────────────────────
+model:
+  # Number of input features per timestep.
+  # Fixed at 5: [lat, lon, speed, heading, turn_rate].
+  in_channels: 5
+
+  # Dimensionality of the encoder output / codebook vectors.
+  # Increase for more expressive codes, at the cost of memory and
+  # codebook collapse risk on small datasets.
+  embedding_dim: 128
+
+  # Number of codebook entries.
+  # Compression ratio = seq_len * 2 bytes / (seq_len * in_channels * 4 bytes)
+  # e.g. 512 indices → 1 KB vs 10 KB raw → 10:1 compression.
+  num_embeddings: 512
+
+  # Number of output classes (fishing / sailing).
+  num_classes: 2
+
+  # Encoder hidden channel width for the dilated conv stack.
+  hidden_channels: 256
+
+  # EMA decay for codebook updates.  Higher = slower update, more stable.
+  vq_decay: 0.95
+
+  # Commitment loss weight β in L_commit = β * MSE(z_e, z_q^sg).
+  commitment_cost: 0.25
+
+  # Codes with EMA cluster size below this are restarted from random encoder
+  # outputs.  Prevents permanent dead codes on imbalanced data.
+  dead_threshold: 0.5
+
+  # ── Component selection ────────────────────────────────────────────────
+  # These keys let you swap architectural components without touching code.
+  # Each key maps to a registered variant name in the corresponding module.
+  #
+  # encoder_type:
+  #   "dilated_conv"  — current: 5-block dilated Conv1D stack (WaveNet-style)
+  #
+  # decoder_type:
+  #   "gru"           — current: 2-layer GRU with kinematic conditioning
+  #
+  # quantizer_type:
+  #   "ema"           — current: EMA VQ with dead-code restart
+  #
+  # Adding a new variant: implement it in src/_model_def.py, register it in
+  # the relevant REGISTRY dict, then change the string here — no other file
+  # needs to change.
+  encoder_type:    "dilated_conv"
+  decoder_type:    "gru"
+  quantizer_type:  "ema"
+
+  # GRU decoder settings (active when decoder_type == "gru")
+  decoder_gru:
+    hidden_dim:  512
+    num_layers:  2
+    dropout:     0.1
+
+
+# ── Training ──────────────────────────────────────────────────────────────────
+training:
+  epochs:     120
+  batch_size: 32
+
+  # AdamW / Adam.  weight_decay=0 matches the original paper setup.
+  lr:           1.0e-4
+  weight_decay: 0.0
+
+  # Cosine annealing floor.
+  lr_min: 1.0e-5
+
+  # ── Loss weights ────────────────────────────────────────────────────────
+  # Direction consistency loss weight (cosine similarity between
+  # reconstructed step directions and observed vessel heading).
+  lambda_phys: 1.0
+
+  # Arc-length matching loss weight (MSE of total reconstructed vs true
+  # trajectory length).
+  lambda_length: 0.5
+
+  # ── Classification loss schedule ────────────────────────────────────────
+  # β is held at 0 until cls_warmup_start to let the codebook stabilise,
+  # then linearly ramped to beta_max by cls_warmup_end, where it stays.
+  # Setting beta_max=0 disables classification entirely.
+  beta_max:          0.05
+  cls_warmup_start:  15
+  cls_warmup_end:    40
+
+  # ── Class imbalance ─────────────────────────────────────────────────────
+  # WeightedRandomSampler upsamples the minority class in training.
+  # Inverse-frequency weights are also applied in cross-entropy.
+  use_weighted_sampler: true
+
+  # ── Gradient clipping ───────────────────────────────────────────────────
+  grad_clip: 1.0
+
+  # ── Quick-run presets ───────────────────────────────────────────────────
+  # Override epochs + segment fraction for rapid iteration.
+  # Activated by passing --fast or --normal_speed on the CLI.
+  fast:
+    epochs:       15
+    seg_frac:     0.20
+    diag_every:   0
+
+  normal_speed:
+    epochs:       40
+    seg_frac:     0.50
+    diag_every:   5
+
+
+# ── Diagnostics ───────────────────────────────────────────────────────────────
+diagnostics:
+  # Run codebook utilisation diagnostics every N epochs (0 = off).
+  diag_every: 5
+
+  # Save per-epoch reconstruction image grids every N epochs.
+  recon_every: 10
+
+  # Number of validation trajectories to visualise per recon checkpoint.
+  recon_n_samples: 20
+
+  # Print per-component gradient norms each epoch.
+  debug_grads: false
+
+
+# ── Baselines ─────────────────────────────────────────────────────────────────
+# Each baseline script uses the global split/data settings above and
+# only overrides the knobs listed here.
+baselines:
+  bigru:
+    epochs:     60
+    batch_size: 64
+    hidden_dim: 128
+    num_layers: 2
+    dropout:    0.3
+    lr:         1.0e-3
+    weight_decay: 1.0e-4
+
+  lstm:
+    epochs:     60
+    batch_size: 64
+    hidden_dim: 128
+    num_layers: 2
+    dropout:    0.3
+    lr:         1.0e-3
+    weight_decay: 1.0e-4
+
+  cnn:
+    epochs:     60
+    batch_size: 32
+    img_size:   64
+    dropout:    0.4
+    lr:         1.0e-3
+
+
+# ── Evaluation ────────────────────────────────────────────────────────────────
+eval:
+  batch_size: 32
+
+
+# ── Miscellaneous ─────────────────────────────────────────────────────────────
+misc:
+  seed: 42
+  # "auto" → CUDA if available, else CPU.  Or set "cuda" / "cpu" explicitly.
+  device: "auto"
